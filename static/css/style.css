@@ -196,12 +196,12 @@ a.meta:hover { color: var(--accent); text-decoration: underline; }
   mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   transition: opacity .25s;
 }
-.lattice[data-mode="odd"], .lattice[data-mode="chameleon"] {
+.lattice[data-mode="odd"], .lattice[data-mode="chameleon"], .lattice[data-mode="beam"] {
   -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
 }
 .lattice.is-switching { opacity: 0; }
-.visual-switch { display: flex; justify-content: center; gap: 24px; margin-top: 4px; }
+.visual-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; margin-top: 4px; }
 .visual-switch button {
   font: 600 15px var(--sans); background: none; border: 0; border-bottom: 2px solid transparent;
   padding: 6px 0; color: var(--muted); cursor: pointer;

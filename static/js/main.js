@@ -194,7 +194,7 @@
     });
   }
 
-  // ---- hero: three interactive metamaterial animations
+  // ---- hero: four interactive metamaterial animations
   var canvas = document.querySelector("canvas.lattice");
   if (!canvas || !canvas.getContext) return;
   var ctx = canvas.getContext("2d");
@@ -574,7 +574,196 @@
           ctx.stroke();
         });
       }
-    }
+    },
+
+    // Buckling of a wide beam (PRL 2015, JMPS 2017). A thick elastic beam, glued between two plates,
+    // is compressed by a strain eps (end-to-end shortening / rest length). Below the critical strain
+    // eps_c = (pi^2 / 3) (t / L)^2 of a beam with clamped ends it stays straight: it only shortens and,
+    // being incompressible, thickens, most in the middle because the glued ends cannot widen. Above
+    // eps_c it bows into the first clamped mode w = A (1 - cos 2 pi s) / 2, up or down at random: a
+    // pitchfork bifurcation. Its centre line then hardly shortens further, which sets A. Each cell is
+    // coloured by how much it is compressed along the beam. The parameter is eps.
+    beam: (function () {
+      var T0 = 0.18, EC = Math.PI * Math.PI / 3 * T0 * T0, EMAX = 0.22;  // t / L at rest, eps_c, largest eps
+      var NS = 48, NX = 12;                                                  // cells along and across
+      var side = 1, armed = true, ink = null, acc = null;
+      function rgb(c) {
+        var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+        if (m) {
+          var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
+          return [0, 2, 4].map(function (k) { return parseInt(h.substr(k, 2), 16); });
+        }
+        m = c.match(/\d+(\.\d+)?/g);
+        return m && m.length >= 3 ? m.slice(0, 3).map(Number) : [0, 0, 0];
+      }
+      function mix(a, b, f) {
+        return "rgb(" + a.map(function (v, k) { return Math.round(v + (b[k] - v) * f); }).join(",") + ")";
+      }
+      // strain of the centre line: it follows eps until buckling, then shortens only a little more
+      function axial(eps) { return eps < EC ? eps : EC + 0.15 * (eps - EC); }
+      // deflection / rest length, from the excess length of the centre line between the plates:
+      // L0 (1 - axial) = L + pi^2 A^2 / (4 L) with L = L0 (1 - eps)
+      function amp(eps) { return eps <= EC ? 0 : 2 / Math.PI * Math.sqrt((1 - eps) * (eps - axial(eps))); }
+      function geom(eps) {
+        var L0 = W * 0.52, e = axial(eps);
+        return {
+          L0: L0, L: L0 * (1 - eps), cx: W / 2, cy: H * 0.4, t0: T0 * L0,
+          A: side * amp(eps) * L0,
+          g: (1 / (1 - e) - 1) * Math.PI / 2      // bulge, so that the area stays the same
+        };
+      }
+      // where a material point ends up: s along the beam (0 to 1), X across it (-1/2 to 1/2)
+      function point(G, s, X) {
+        var x = G.cx + (s - 0.5) * G.L;
+        var y = G.cy - G.A * (1 - Math.cos(2 * Math.PI * s)) / 2;
+        var dy = -G.A * Math.PI * Math.sin(2 * Math.PI * s) / G.L;
+        var n = 1 / Math.sqrt(1 + dy * dy), t = G.t0 * (1 + G.g * Math.sin(Math.PI * s));
+        return [x - X * t * dy * n, y + X * t * n];
+      }
+      function arrow(x0, x1, y) {
+        var d = x1 > x0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x1, y);
+        ctx.moveTo(x1 - d * 7, y - 6);
+        ctx.lineTo(x1, y);
+        ctx.lineTo(x1 - d * 7, y + 6);
+        ctx.stroke();
+      }
+      function label(text, sub, x, y, fs, align) {
+        ctx.font = "italic " + fs.toFixed(1) + 'px "Source Serif 4", Georgia, "Times New Roman", serif';
+        var w = ctx.measureText(text).width, sf = fs * 0.68;
+        ctx.font = sf.toFixed(1) + 'px "Source Serif 4", Georgia, "Times New Roman", serif';
+        var ws = sub ? ctx.measureText(sub).width : 0;
+        var x0 = align === "right" ? x - w - ws : align === "center" ? x - (w + ws) / 2 : x;
+        ctx.textAlign = "left";
+        ctx.fillStyle = col.muted;
+        ctx.font = "italic " + fs.toFixed(1) + 'px "Source Serif 4", Georgia, "Times New Roman", serif';
+        ctx.fillText(text, x0, y);
+        if (sub) {
+          ctx.font = sf.toFixed(1) + 'px "Source Serif 4", Georgia, "Times New Roman", serif';
+          ctx.fillText(sub, x0 + w + 1, y + fs * 0.28);
+        }
+      }
+      // deflection against compression: straight until eps_c (dashed beyond: unstable), then two branches
+      function diagram(eps) {
+        var x0 = W * 0.355, x1 = W * 0.625, ym = H * 0.72, hd = W * 0.068, aM = amp(EMAX);
+        var fs = Math.max(12, Math.min(17, W * 0.036)), yAx = ym + hd * 1.3;
+        var X = function (e) { return x0 + (x1 - x0) * e / EMAX; };
+        var Y = function (a) { return ym - hd * a / aM; };
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = col.muted;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();                                   // axes
+        ctx.moveTo(x0 - W * 0.012, ym - hd * 1.35);
+        ctx.lineTo(x0 - W * 0.012, yAx);
+        ctx.lineTo(x1 + W * 0.035, yAx);
+        ctx.moveTo(x0 - W * 0.012 - 4, ym - hd * 1.35 + 6);
+        ctx.lineTo(x0 - W * 0.012, ym - hd * 1.35);
+        ctx.lineTo(x0 - W * 0.012 + 4, ym - hd * 1.35 + 6);
+        ctx.moveTo(x1 + W * 0.035 - 6, yAx - 4);
+        ctx.lineTo(x1 + W * 0.035, yAx);
+        ctx.lineTo(x1 + W * 0.035 - 6, yAx + 4);
+        ctx.moveTo(X(EC), yAx);                            // tick at eps_c
+        ctx.lineTo(X(EC), yAx + 5);
+        ctx.stroke();
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(X(EC), ym);
+        ctx.lineTo(X(EMAX), ym);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = col.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(X(0), ym);
+        ctx.lineTo(X(EC), ym);
+        [-1, 1].forEach(function (sg) {
+          ctx.moveTo(X(EC), ym);
+          for (var k = 1; k <= 40; k++) {
+            var e = EC + (EMAX - EC) * Math.pow(k / 40, 2);
+            ctx.lineTo(X(e), Y(sg * amp(e)));
+          }
+        });
+        ctx.stroke();
+        label("w", "", x0 - W * 0.012 - 8, ym - hd * 1.35 + fs * 0.45, fs, "right");
+        label("ε", "", x1 + W * 0.035 + 6, yAx + fs * 0.32, fs, "left");
+        label("ε", "c", X(EC), yAx + 5 + fs * 0.95, fs, "center");
+        var e = Math.max(0, Math.min(EMAX, eps));          // where the beam is now
+        ctx.beginPath();
+        ctx.arc(X(e), Y(side * amp(e)), Math.max(4, W * 0.011), 0, 2 * Math.PI);
+        ctx.fillStyle = col.accent;
+        ctx.fill();
+        ctx.strokeStyle = col.bg;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      return {
+        start: 0.19,
+        reset: function () { armed = true; side = 1; },
+        // compress, hold, release, hold: it buckles up or down anew each time
+        idle: function (t) { return EMAX * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / 5200)); },
+        fromPointer: function (f) { return f * EMAX; },
+        draw: function (eps) {
+          if (!ink) { ink = rgb(col.ink); acc = rgb(col.accent); }
+          if (eps < EC) armed = true;                      // straight again: the next buckling picks a side
+          else if (armed) { armed = false; side = Math.random() < 0.5 ? -1 : 1; }
+          var G = geom(eps), P = [], i, j;
+          for (i = 0; i <= NS; i++) {
+            P.push([]);
+            for (j = 0; j <= NX; j++) P[i].push(point(G, i / NS, j / NX - 0.5));
+          }
+          // the plates the ends are glued to, and the push
+          var pw = W * 0.028, ph = G.t0 * 2.3, xl = G.cx - G.L / 2, xr = G.cx + G.L / 2;
+          ctx.fillStyle = col.muted;
+          ctx.fillRect(xl - pw, G.cy - ph / 2, pw, ph);
+          ctx.fillRect(xr, G.cy - ph / 2, pw, ph);
+          var len = 10 + eps * W * 0.25, gap = 6;
+          ctx.strokeStyle = col.ink;
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          arrow(xl - pw - gap - len, xl - pw - gap, G.cy);
+          arrow(xr + pw + gap + len, xr + pw + gap, G.cy);
+          // the beam, cell by cell: red where it is compressed along its length
+          ctx.lineWidth = 1;
+          var ref = G.L0 / NS;
+          for (i = 0; i < NS; i++) {
+            for (j = 0; j < NX; j++) {
+              var a = P[i][j], b = P[i + 1][j], c = P[i + 1][j + 1], d = P[i][j + 1];
+              var strain = Math.hypot(b[0] + c[0] - a[0] - d[0], b[1] + c[1] - a[1] - d[1]) / 2 / ref - 1;
+              var fill = mix(ink, acc, Math.pow(Math.min(1, Math.max(0, -strain) / 0.5), 0.8));
+              ctx.beginPath();
+              ctx.moveTo(a[0], a[1]);
+              ctx.lineTo(b[0], b[1]);
+              ctx.lineTo(c[0], c[1]);
+              ctx.lineTo(d[0], d[1]);
+              ctx.closePath();
+              ctx.fillStyle = fill;
+              ctx.strokeStyle = fill;                     // covers the seams between cells
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+          // a few material lines, to see the cross-sections turn
+          ctx.globalAlpha = 0.35;
+          ctx.strokeStyle = col.bg;
+          ctx.beginPath();
+          for (i = 3; i < NS; i += 3) {
+            ctx.moveTo(P[i][0][0], P[i][0][1]);
+            ctx.lineTo(P[i][NX][0], P[i][NX][1]);
+          }
+          for (j = 4; j < NX; j += 4) {
+            ctx.moveTo(P[0][j][0], P[0][j][1]);
+            for (i = 1; i <= NS; i++) ctx.lineTo(P[i][j][0], P[i][j][1]);
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          diagram(eps);
+        }
+      };
+    })()
   };
 
   function resize() {

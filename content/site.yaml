@@ -68,7 +68,7 @@ hero:
       link: /2025/02/09/failure-by-design-creating-the-ideal-shock-absorber/
       position: 50% 35%
   # The animations in the "About the lab" section (they take turns; visitors can pick one).
-  # key must be one of: squares, odd, chameleon
+  # key must be one of: squares, odd, chameleon, beam
   visuals:
     - key: squares
       label: Auxetic
@@ -93,6 +93,15 @@ hero:
         light it reflects. Move your pointer to stretch it.
       link: /2026/04/24/a-nanoscale-chameleon/
       link_text: A nanoscale chameleon
+    - key: beam
+      label: Buckling
+      caption: >-
+        Wide beams: a thick elastic beam glued between two plates first just shortens and bulges
+        when compressed (red shows compression). Past a critical strain it suddenly bows up or
+        down, at random: a pitchfork bifurcation, traced on the graph. Move your pointer to the
+        right to compress it.
+      link: /2017/06/19/theory-of-postbuckling-for-wide-and-nonlinear-beams/
+      link_text: Postbuckling of wide beams
 
 # Main menu (key is used to highlight the current section)
 nav:
